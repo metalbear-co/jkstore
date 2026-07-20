@@ -6,30 +6,52 @@ on:
   pull_request:
   workflow_dispatch:
 
-env:
-  CARGO_TERM_COLOR: always
-  RUSTFLAGS: "-D warnings"
+# Cancel superseded runs on the same PR / ref.
+concurrency:
+  group: ${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
 
-# Only first-party actions/* are used below, to satisfy the org's
-# "selected actions" allowlist. Rust is preinstalled (rustup) on the
-# GitHub-hosted runner images.
+permissions:
+  contents: read
+
+# Actions are SHA-pinned (with version comments) to satisfy the org's
+# "selected actions" allowlist. Rust toolchain + caching come from the
+# org-owned metalbear-co/setup-rust-toolchain fork, mirroring the mirrord repo.
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  CARGO_TERM_COLOR: always
+  RUSTUP_MAX_RETRIES: 10
+  RUSTFLAGS: "-D warnings"
 
 jobs:
   fmt:
     name: rustfmt
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - run: rustup component add rustfmt
-      - run: cargo fmt --all --check
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: metalbear-co/setup-rust-toolchain@a8d42d5aa259519dac1faeee20e37c1fb43453a3
+        with:
+          toolchain: stable
+          components: rustfmt
+          cache-shared-key: jkstore-${{ runner.os }}-${{ runner.arch }}
+      - run: cargo fmt --all -- --check
 
   clippy:
     name: clippy
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - run: rustup component add clippy
-      - run: cargo clippy --all-targets --all-features
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: metalbear-co/setup-rust-toolchain@a8d42d5aa259519dac1faeee20e37c1fb43453a3
+        with:
+          toolchain: stable
+          components: clippy
+          cache-shared-key: jkstore-${{ runner.os }}-${{ runner.arch }}
+      - run: cargo clippy --all-targets --all-features -- -D warnings
 
   test:
     name: test (${{ matrix.name }})
@@ -39,16 +61,22 @@ jobs:
       matrix:
         include:
           - name: linux-x64
-            os: ubuntu-latest
+            os: ubuntu-24.04
           - name: linux-arm64
             os: ubuntu-24.04-arm
           - name: macos-arm64
             os: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: metalbear-co/setup-rust-toolchain@a8d42d5aa259519dac1faeee20e37c1fb43453a3
+        with:
+          toolchain: stable
+          cache-shared-key: jkstore-${{ runner.os }}-${{ runner.arch }}
       # keytool ships with the JDK; installing it lets the interop tests
       # (tests/java_roundtrip.rs) actually run instead of silently skipping.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
         with:
           distribution: temurin
           java-version: "21"
