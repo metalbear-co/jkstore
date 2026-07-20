@@ -1,0 +1,19 @@
+version: 2
+updates:
+  # Keep SHA-pinned GitHub Actions (and their version comments) up to date.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Keep Cargo dependencies up to date.
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      cargo:
+        patterns: ["*"]
