@@ -1,0 +1,15 @@
+[package]
+name = "jkstore"
+version = "0.1.0"
+edition = "2024"
+description = "Pure-Rust reader/writer for Java KeyStore (JKS) files with PEM conversion"
+license = "MIT"
+repository = "https://github.com/metalbear-co/jkstore"
+keywords = ["jks", "keystore", "truststore", "pem", "java"]
+categories = ["cryptography", "parser-implementations"]
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.3"
+sha1 = "0.10"
+thiserror = "2"
