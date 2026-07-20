@@ -10,15 +10,17 @@ env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: "-D warnings"
 
+# Only first-party actions/* are used below, to satisfy the org's
+# "selected actions" allowlist. Rust is preinstalled (rustup) on the
+# GitHub-hosted runner images.
+
 jobs:
   fmt:
     name: rustfmt
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
+      - run: rustup component add rustfmt
       - run: cargo fmt --all --check
 
   clippy:
@@ -26,10 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
+      - run: rustup component add clippy
       - run: cargo clippy --all-targets --all-features
 
   test:
@@ -47,8 +46,6 @@ jobs:
             os: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
       # keytool ships with the JDK; installing it lets the interop tests
       # (tests/java_roundtrip.rs) actually run instead of silently skipping.
       - uses: actions/setup-java@v4
