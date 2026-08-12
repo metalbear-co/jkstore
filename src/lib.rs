@@ -462,13 +462,13 @@ impl JavaKeyStore {
             match entry {
                 Entry::TrustedCert(t) => {
                     push_u32(&mut out, TAG_TRUSTED_CERT);
-                    push_utf(&mut out, &t.alias);
+                    push_utf(&mut out, "alias", &t.alias)?;
                     push_u64(&mut out, t.timestamp_ms);
-                    push_cert(&mut out, &t.cert);
+                    push_cert(&mut out, &t.cert)?;
                 }
                 Entry::PrivateKey(k) => {
                     push_u32(&mut out, TAG_PRIVATE_KEY);
-                    push_utf(&mut out, &k.alias);
+                    push_utf(&mut out, "alias", &k.alias)?;
                     push_u64(&mut out, k.timestamp_ms);
                     push_u32(
                         &mut out,
@@ -480,7 +480,7 @@ impl JavaKeyStore {
                         u32::try_from(k.chain.len()).expect("chain fits u32"),
                     );
                     for cert in &k.chain {
-                        push_cert(&mut out, cert);
+                        push_cert(&mut out, cert)?;
                     }
                 }
                 Entry::SecretKey(_) => {
@@ -587,17 +587,23 @@ fn push_u64(out: &mut Vec<u8>, v: u64) {
     out.extend_from_slice(&v.to_be_bytes());
 }
 
-fn push_utf(out: &mut Vec<u8>, s: &str) {
+/// Writes a `DataOutputStream.writeUTF` field: modified UTF-8 behind a `u16`
+/// length. `field` names what is being written, so an over-long one reports
+/// which string it was. Encoding can grow a string (a NUL takes two bytes, a
+/// supplementary character six), so the limit is checked after encoding.
+fn push_utf(out: &mut Vec<u8>, field: &'static str, s: &str) -> Result<()> {
     let bytes = mutf8::encode(s);
-    let len = u16::try_from(bytes.len()).expect("alias fits u16");
+    let len = u16::try_from(bytes.len()).map_err(|_| Error::StringTooLong(field, bytes.len()))?;
     out.extend_from_slice(&len.to_be_bytes());
     out.extend_from_slice(&bytes);
+    Ok(())
 }
 
-fn push_cert(out: &mut Vec<u8>, cert: &Certificate) {
-    push_utf(out, &cert.cert_type);
+fn push_cert(out: &mut Vec<u8>, cert: &Certificate) -> Result<()> {
+    push_utf(out, "certificate type", &cert.cert_type)?;
     push_u32(out, u32::try_from(cert.der.len()).expect("cert fits u32"));
     out.extend_from_slice(&cert.der);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -684,6 +690,36 @@ mod tests {
             panic!()
         };
         assert_eq!(t.cert.der, fake_cert(2));
+    }
+
+    /// The builders take any alias, so the length limit can only be enforced
+    /// when the store is written - through the `Result`, not a panic.
+    #[test]
+    fn oversized_alias_reported_as_an_error() {
+        let too_long = "a".repeat(usize::from(u16::MAX) + 1);
+        let mut ks = JavaKeyStore::new();
+        ks.add_trusted_cert(&too_long, fake_cert(1));
+
+        let error = ks.to_bytes("pw").unwrap_err();
+
+        assert!(
+            matches!(error, Error::StringTooLong("alias", len) if len == too_long.len()),
+            "{error:?}",
+        );
+    }
+
+    #[test]
+    fn longest_allowed_alias_serializes() {
+        let alias = "a".repeat(u16::MAX.into());
+        let mut ks = JavaKeyStore::new();
+        ks.add_trusted_cert(&alias, fake_cert(1));
+
+        let bytes = ks
+            .to_bytes("pw")
+            .expect("the alias is exactly at the limit");
+
+        let parsed = JavaKeyStore::parse_verified(&bytes, "pw").unwrap();
+        assert_eq!(parsed.aliases().collect::<Vec<_>>(), vec![alias.as_str()]);
     }
 
     #[test]

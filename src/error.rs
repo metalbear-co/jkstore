@@ -27,6 +27,11 @@ pub enum Error {
     #[error("invalid modified UTF-8 string: {0}")]
     InvalidUtf(String),
 
+    /// A string does not fit the `u16` length prefix the format gives it.
+    /// Aliases are the realistic case; certificate types are always short.
+    #[error("{0} takes {1} bytes in modified UTF-8, over the 65535 a keystore can hold")]
+    StringTooLong(&'static str, usize),
+
     /// The keystore integrity digest did not match (wrong store password
     /// or corrupted file).
     #[error("keystore integrity check failed: wrong password or corrupted file")]
